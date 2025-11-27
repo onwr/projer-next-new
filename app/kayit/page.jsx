@@ -716,14 +716,14 @@ const Register = () => {
                       />
                       <label className='text-sm text-gray-600'>
                         <Link
-                          href='/terms'
+                          href='/kullanim-kosullari'
                           className='font-medium text-blue-600 hover:text-blue-700'
                         >
                           Kullanım Şartları
                         </Link>{' '}
                         ve{' '}
                         <Link
-                          href='/privacy'
+                          href='/gizlilik-politikasi'
                           className='font-medium text-blue-600 hover:text-blue-700'
                         >
                           Gizlilik Politikası

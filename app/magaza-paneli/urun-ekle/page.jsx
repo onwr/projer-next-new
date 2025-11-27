@@ -272,20 +272,55 @@ const ProductCreateContent = () => {
         method: 'POST',
         body,
       });
-      const data = await res.json();
-      if (!res.ok || !data?.url) {
-        console.error('Upload API error:', {
+
+      // Response Content-Type kontrolü
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+
+      if (!isJson) {
+        // HTML veya başka bir format döndüyse (404/500 hataları)
+        const text = await res.text();
+        console.error('Upload API returned non-JSON response:', {
           status: res.status,
           statusText: res.statusText,
-          error: data?.error,
+          contentType,
+          responsePreview: text.substring(0, 200),
           fileName: file.name,
           fileSize: file.size,
           fileType: file.type,
         });
-        throw new Error(data?.error || 'Yükleme başarısız');
+        throw new Error(
+          `Yükleme hatası: Sunucu beklenmeyen yanıt döndü (${res.status} ${res.statusText})`
+        );
+      }
+
+      const data = await res.json();
+      if (!res.ok || !data?.url) {
+        const errorMessage = data?.error || data?.message || `Yükleme başarısız (${res.status} ${res.statusText})`;
+        console.error('Upload API error:', {
+          status: res.status,
+          statusText: res.statusText,
+          error: data?.error,
+          message: data?.message,
+          data: data,
+          fileName: file.name,
+          fileSize: file.size,
+          fileType: file.type,
+        });
+        throw new Error(errorMessage);
       }
       return data;
     } catch (error) {
+      // JSON parse hatası veya diğer hatalar
+      if (error instanceof SyntaxError) {
+        console.error('Upload JSON parse error:', {
+          message: error.message,
+          fileName: file.name,
+          fileSize: file.size,
+          fileType: file.type,
+        });
+        throw new Error('Yükleme hatası: Sunucu yanıtı işlenemedi');
+      }
       console.error('Upload fetch error:', {
         message: error.message,
         fileName: file.name,

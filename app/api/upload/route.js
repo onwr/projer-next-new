@@ -27,18 +27,18 @@ export async function POST(request) {
     const useBunnyCDN = form.get('useBunnyCDN') !== 'false'; // Default true
 
     if (!file || typeof file === 'string') {
-      return NextResponse.json({ ok: false, error: 'Dosya bulunamadı' }, { status: 200 });
+      return NextResponse.json({ ok: false, error: 'Dosya bulunamadı' }, { status: 400 });
     }
 
     // Validate size
     const size = file.size ?? 0;
     if (size <= 0) {
-      return NextResponse.json({ ok: false, error: 'Geçersiz dosya' }, { status: 200 });
+      return NextResponse.json({ ok: false, error: 'Geçersiz dosya' }, { status: 400 });
     }
     if (size > MAX_BYTES) {
       return NextResponse.json(
         { ok: false, error: 'Dosya boyutu 50MB limitini aşıyor' },
-        { status: 200 }
+        { status: 413 }
       );
     }
 
@@ -87,8 +87,31 @@ export async function POST(request) {
           fileName: originalName,
           fileSize: size,
           fileType: file.type,
+          folder,
+          fileName: `${folder}/${yyyy}-${mm}/${base}-${ts}${ext}`,
         });
-        // Hata durumunda normal upload'a düş
+        
+        // 401 (Unauthorized) hatası API key sorununu gösterir
+        const isAuthError = bunnyError.message?.includes('401') || bunnyError.message?.includes('Unauthorized');
+        
+        if (isAuthError) {
+          console.warn('⚠️  Bunny CDN API key geçersiz veya eksik. Local upload kullanılıyor.');
+        }
+        
+        // CDN hatası durumunda her zaman local upload'a düş (development için)
+        // Production'da useLocal false ise hata döndür
+        if (useLocal === false && process.env.NODE_ENV === 'production') {
+          // Production'da CDN zorunlu ama başarısız oldu
+          return NextResponse.json(
+            {
+              ok: false,
+              error: `CDN yükleme hatası: ${bunnyError.message || 'Bilinmeyen hata'}. Lütfen BUNNY_API_KEY'i kontrol edin.`,
+            },
+            { status: 502 }
+          );
+        }
+        // Development'ta veya useLocal true ise local upload'a devam et
+        console.log('Falling back to local upload...');
       }
     }
 
@@ -117,7 +140,15 @@ export async function POST(request) {
     );
   } catch (err) {
     console.error('UPLOAD_ERROR', err);
-    return NextResponse.json({ ok: false, error: 'Yükleme hatası' }, { status: 200 });
+    console.error('Error details:', {
+      message: err.message,
+      stack: err.stack,
+      name: err.name,
+    });
+    return NextResponse.json(
+      { ok: false, error: err.message || 'Yükleme hatası' },
+      { status: 500 }
+    );
   }
 }
 
